@@ -7,11 +7,11 @@
 
     <style>
         :root {
-            --primary: #15803d;
-            --primary-dark: #166534;
+            --primary: #012169;
+            --primary-dark: #012169;
             --primary-light: #dcfce7;
-            --header-start: #fde047;
-            --header-end: #eab308;
+            --header-start: #012169;
+            --header-end: #012169;
             --bg: #f8fafc;
             --card: #ffffff;
             --text: #0f172a;
@@ -155,7 +155,7 @@
 
         header {
             background: linear-gradient(135deg, var(--header-start) 0%, var(--header-end) 100%);
-            color: #1c1917;
+            color: #ffffff;
             padding: 0 20px;
             height: 58px;
             display: flex;
@@ -789,6 +789,7 @@
             <select id="loginUser"></select>
             <input type="password" id="loginPin" placeholder="PIN" maxlength="8">
             <button id="btnDoLogin">Login</button>
+            <p style="margin-top:16px;font-size:0.8rem;color:var(--muted);">PIN admin: <b>1234</b></p>
         </div>
     </div>
 
@@ -802,7 +803,7 @@
         <div class="header-right">
             <div class="datetime" id="clock">--</div>
             <div class="user-badge" id="userBadge">—</div>
-            <button class="h-btn" id="btnAdmin">⚙ Admin</button>
+            <!-- <button class="h-btn" id="btnAdmin">⚙ Admin</button> -->
             <button class="h-btn" id="btnLogout">Log Out</button>
         </div>
     </header>
@@ -848,11 +849,11 @@
     <!-- confirm -->
     <div class="overlay" id="confirmModal">
         <div class="modal" style="max-width:360px;">
-            <div class="modal-h" id="cTitle">Confirmar</div>
+            <div class="modal-h" id="cTitle">Confirm</div>
             <div class="modal-b" style="text-align:center;font-size:1.05rem;" id="cMsg"></div>
             <div class="modal-f">
-                <button class="btn-c" id="cNo">Cancelar</button>
-                <button class="btn-ok" id="cYes">Aceptar</button>
+                <button class="btn-c" id="cNo">Cancel</button>
+                <button class="btn-ok" id="cYes">Accept</button>
             </div>
         </div>
     </div>
@@ -870,6 +871,29 @@
             </div>
             <div class="modal-f">
                 <button class="btn-ok" id="btnOpenCash" style="flex:1;">Open Cash Register</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- payment -->
+    <div class="overlay" id="payModal">
+        <div class="modal">
+            <div class="modal-h">Pay</div>
+            <div class="modal-b">
+                <div class="amt" id="payAmt">$0.00</div>
+                <label>Payment Method</label>
+                <div class="pay-methods">
+                    <div class="pay-m active" data-m="cash">💵 Cash</div>
+                </div>
+                <div id="cashBox">
+                    <label>Cash Recieved ($)</label>
+                    <input type="number" id="cashIn" min="0" step="0.01" placeholder="0.00">
+                    <div class="change-box" id="changeBox">Change: $0.00</div>
+                </div>
+            </div>
+            <div class="modal-f">
+                <button class="btn-c" id="payCancel">Cancel</button>
+                <button class="btn-ok" id="payOk">Confirm</button>
             </div>
         </div>
     </div>
@@ -1081,7 +1105,7 @@
                 $("cartList").innerHTML = ticket.cart.map((it, i) => `
             <div class="c-item">
                 <div class="n">${i + 1}</div>
-                <div class="info"><div class="nm">${it.name}</div><div class="un">${money(it.price)} c/u</div></div>
+                <div class="info"><div class="nm">${it.name}</div><div class="un">${money(it.price)} per unit</div></div>
                 <div class="ctrl">
                     <div class="qty-c">
                         <button onclick="changeQty(${it.id},-1)">−</button>
@@ -1099,6 +1123,54 @@
             $("discEl").textContent = "-" + money(discAmt());
             $("totEl").textContent = money(total());
         }
+
+        $("cashIn").oninput = () => {
+            const ch = (parseFloat($("cashIn").value) || 0) - total();
+            $("changeBox").textContent = ch >= 0 ? "Change: " + money(ch) : "Remaining: " + money(Math.abs(ch));
+        };
+
+        function confirmPay() {
+            const ticket = t;
+            const tot = total();
+            let cash = tot;
+            if (payMethod === "cash") {
+                cash = parseFloat($("cashIn").value) || 0;
+                if (cash < tot) { toast("Insufficient Funds", "err"); return; }
+            }
+
+            const sale = {
+                id: Date.now(), date: new Date().toISOString(),
+                items: ticket.cart.map(i => ({ name: i.name, qty: i.qty, price: i.price, total: i.price * i.qty })),
+                subtotal: sub(), discount: discAmt(), total: tot,
+                method: payMethod, cash, change: payMethod === "cash" ? cash - tot : 0,
+                user: currentUser ? currentUser.name : "—",
+                ticketNum: ticket.num,
+                customerId: null
+            };
+            // sales.unshift(sale); if (sales.length > 300) sales = sales.slice(0, 300); saveS();
+            ticket.cart.forEach(it => { const p = products.find(x => x.id === it.id); if (p) p.stock -= it.qty; });
+            
+            $("payModal").classList.remove("active");
+
+            renderCart();
+            renderProducts(curFilter);
+            toast("Sale #" + sale.ticketNum + " registered");
+        }
+
+        function openPay() {
+            const ticket = t;
+            if (!ticket.cart.length) return;
+            $("payAmt").textContent = money(total());
+            $("cashIn").value = ""; $("changeBox").textContent = "Change: $0.00";
+            payMethod = "cash";
+            document.querySelectorAll(".pay-m").forEach(m => m.classList.toggle("active", m.dataset.m === "cash"));
+            $("cashBox").style.display = "block";
+            $("payModal").classList.add("active"); $("cashIn").focus();
+        }
+
+        $("payCancel").onclick = () => $("payModal").classList.remove("active");
+        $("btnPay").onclick = openPay;
+        $("payOk").onclick = confirmPay;
 
         $("disc").oninput = () => {
             const ticket = t;
